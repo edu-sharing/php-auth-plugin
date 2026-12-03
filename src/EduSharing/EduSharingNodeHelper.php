@@ -89,8 +89,9 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * The individual resource id on the current page or course this object refers to
      * (you may enumerate or use unique UUID's)
      * @return string|null
-     * The id of the usage, or NULL if no usage with the given data was found
+     * The id of the usage, or NULL if the matching usage has no node id
      * @throws Exception
+     * If fetching the usage list fails or no usage with the given data was found
      */
     public function getUsageIdByParameters(string $ticket, string $nodeId, string $containerId, string $resourceId): ?string {
         $headers   = $this->getSignatureHeaders($ticket);
@@ -203,10 +204,11 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * The latest version will be fetched if version is either null, an empty string, "0" or "-1"
      *
      * @param Usage $usage
+     * @param string|null $userId
      * @return CurlResult
      */
-    private function getNodeByUsageRendering2(Usage $usage): CurlResult {
-        $headers   = $this->getUsageSignatureHeaders($usage);
+    private function getNodeByUsageRendering2(Usage $usage, ?string $userId = null): CurlResult {
+        $headers   = $this->getUsageSignatureHeaders($usage, $userId);
         $url = $this->base->baseUrl . '/rest/node/v1/nodes/-home-/' . $usage->nodeId . '/metadata';
         if ($usage->nodeVersion !== null && $usage->nodeVersion !== '' && $usage->nodeVersion !== '0' && $usage->nodeVersion !== '-1') {
             $url .= '?version=' . rawurlencode($usage->nodeVersion);
@@ -269,7 +271,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      */
     public function getNodeByUsage(Usage $usage, string $displayMode = DisplayMode::INLINE, ?array $renderingParams = null, ?string $userId = null, bool $rendering2 = false): array {
         if ($rendering2) {
-            $curl = $this->getNodeByUsageRendering2($usage);
+            $curl = $this->getNodeByUsageRendering2($usage, $userId);
         } else {
             $curl = $this->getNodeByUsageLegacy($usage, $displayMode, $renderingParams, $userId);
         }
@@ -355,8 +357,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @param array $additionalParams
      * Additional query params that shall be passed to the repository url (as key=>value structure)
      * @param string|null $userId
-     * The user id. Note: Due to the current behaviour, this userId will currently NOT obeyed for the tracking results
-     * of this method, the statistics/tracking when going into the full view will always be anonymous
+     * The user id. If given, it is included (signed) in the redirect url as X-Edu-User-Id parameter
      * @param bool $rendering2
      * @return string
      * @throws JsonException
@@ -365,7 +366,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @throws Exception
      */
     public function getRedirectUrl(string $mode, Usage $usage, array $additionalParams = [], ?string $userId = null, bool $rendering2 = false): string {
-        $headers = $this->getUsageSignatureHeaders($usage);
+        $headers = $this->getUsageSignatureHeaders($usage, $userId);
         // DisplayMode::PRERENDER is used in order to differentiate for tracking and statistics
         $node = $this->getNodeByUsage($usage, DisplayMode::PRERENDER, null, $userId, $rendering2);
         $params  = '';
@@ -378,7 +379,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
         }
         foreach($additionalParams as $key => $value) {
             foreach ($headers as $header) {
-                if($header[0] === $key) {
+                if (explode(': ', $header, 2)[0] === $key) {
                     continue(2);
                 }
             }
@@ -403,13 +404,10 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @return array
      */
     private function getUsageSignatureHeaders(Usage $usage, ?string $userId = null): array {
-        $headers   = $this->getSignatureHeaders($usage->usageId);
+        $headers   = $this->getSignatureHeaders($usage->usageId, userId: $userId);
         $headers[] = 'X-Edu-Usage-Node-Id: ' . $usage->nodeId;
         $headers[] = 'X-Edu-Usage-Course-Id: ' . $usage->containerId;
         $headers[] = 'X-Edu-Usage-Resource-Id: ' . $usage->resourceId;
-        if ($userId !== null) {
-            $headers[] = 'X-Edu-User-Id: ' . $userId;
-        }
         return $headers;
     }
 
@@ -452,11 +450,12 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      *
      * @param Usage $usage
      * @param PreviewSize $size
+     * @param string|null $userId
      * @return String
      */
-    public function getPreviewUrl(Usage $usage, PreviewSize $size = PreviewSize::SIZE_400_PX): String {
+    public function getPreviewUrl(Usage $usage, PreviewSize $size = PreviewSize::SIZE_400_PX, ?string $userId = null): String {
         $url = $this->getPreviewBaseUrl($usage, $size);
-        $headers = $this->getUsageSignatureHeaders($usage);
+        $headers = $this->getUsageSignatureHeaders($usage, $userId);
         $params = '';
          foreach ($headers as $header) {
             if (!str_starts_with($header, 'X-')) {
