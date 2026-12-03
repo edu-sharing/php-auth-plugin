@@ -10,6 +10,7 @@ use EduSharingApiClient\EduSharingNodeHelperConfig;
 use EduSharingApiClient\SignatureHandler;
 use EduSharingApiClient\UrlHandling;
 use EduSharingApiClient\Usage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -180,9 +181,7 @@ class EduSharingHelperAbstractTest extends TestCase
         return ['legacy' => [false], 'rendering2' => [true]];
     }
 
-    /**
-     * @dataProvider rendering2Provider
-     */
+    #[DataProvider('rendering2Provider')]
     public function testGetRedirectUrlContainsSignedUserIdAndPassesItToNodeRequest(bool $rendering2): void {
         $signedPayload = null;
         $sentHeaders   = null;
