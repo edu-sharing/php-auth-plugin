@@ -103,11 +103,11 @@ class EduSharingNodeHelperTest extends TestCase
     }
 
     /**
-     * Function testGetUsageIdByParameterReturnsNullIfNoMatchingUsageIsFound
+     * Function testGetUsageIdByParameterThrowsExceptionIfNoMatchingUsageIsFound
      *
      * @return void
      */
-    public function testGetUsageIdByParameterReturnsNullIfNoMatchingUsageIsFound(): void {
+    public function testGetUsageIdByParameterThrowsExceptionIfNoMatchingUsageIsFound(): void {
         $url       = 'https://www.test.de';
         $usageData = [
             'usages' => [
@@ -134,7 +134,9 @@ class EduSharingNodeHelperTest extends TestCase
         $mock->expects($this->once())
             ->method('getSignatureHeaders')
             ->willReturn([]);
-        $this->assertEquals(null, $mock->getUsageIdByParameters('ticket', 'node', 'container', 'resource'));
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('Usage for Node node not found in usage list');
+        $mock->getUsageIdByParameters('ticket', 'node', 'container', 'resource');
     }
 
     /**
