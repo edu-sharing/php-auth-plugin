@@ -70,7 +70,9 @@
                 renderComponent.encoded_node = response.securedNode;
                 renderComponent.signature = response.signature;
                 renderComponent.jwt = response.jwt;
-                renderComponent.render_url = baseUrls["rendering"];
+                // route the rendering service calls through our own origin to avoid CORS issues
+                // (use baseUrls["rendering"] instead if the rendering service allows your origin)
+                renderComponent.render_url = new URL('rendering-proxy.php', location.href).href;
                 renderComponent.service_worker_url = '';
                 renderComponent.activate_service_worker = false;
                 renderComponent.assets_url = baseUrls["repository"] + '/web-components/rendering-service/assets';

@@ -47,7 +47,8 @@ try {
                 $postData->containerId,
                 $postData->resourceId,
                 $postData->usageId
-            )
+            ),
+            userId: USERNAME,
         );
     } else if ($action === 'GET_NODE') {
         // in a real application, you should check if the user is actually allowed to access this usage!
@@ -58,7 +59,8 @@ try {
                 $postData->containerId,
                 $postData->resourceId,
                 $postData->usageId
-            )
+            ),
+            userId: USERNAME,
         );
     } else if ($action === 'REDIRECT') {
         // in a real application, you should check if the user is actually allowed to access this usage!
@@ -78,6 +80,7 @@ try {
                 $_GET['resourceId'],
                 $_GET['usageId'],
             ),
+            userId: USERNAME,
             rendering2: $useRendering2,
         );
         header("Location: $url");
@@ -90,10 +93,25 @@ try {
                 $_GET['containerId'],
                 $_GET['resourceId'],
                 $_GET['usageId'],
-            )
+            ),
+            PreviewSize::SIZE_400_PX,
+            USERNAME,
         );
-        header("Content-Type: image/*");
+        $httpCode = $data->info['http_code'] ?? 0;
+        if ($data->error !== 0 || $httpCode !== 200 || $data->content === '') {
+            // the repository redirects to a placeholder (e.g. no-permissions.svg) if the preview is not accessible
+            if (!empty($data->info['redirect_url'])) {
+                header('Location: ' . $data->info['redirect_url']);
+                exit;
+            }
+            http_response_code($httpCode >= 400 ? $httpCode : 502);
+            header('Content-Type: text/plain');
+            echo 'Preview could not be fetched (http ' . $httpCode . ', curl error ' . $data->error . ')';
+            exit;
+        }
+        header('Content-Type: ' . ($data->info['content_type'] ?? 'application/octet-stream'));
         echo $data->content;
+        exit;
     } else if ($action === 'CREATE_USAGE') {
         $result = $nodeHelper->createUsage(
             $postData->ticket,

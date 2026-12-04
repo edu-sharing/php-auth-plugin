@@ -87,7 +87,21 @@ Check the `docker-compose.yml` file for the `BASE_URL` variables. Then use `dock
 
 ### 2. Rendering / displaying a previously embedded object
 If you previously generated a usage for an object, you can fetch it for displaying / rendering.
-Simply call `getNodeByUsage` including the usage data you received previously.
+Simply call `getNodeByUsage` including the usage data you received previously and the id of the user currently viewing the object (`userId`).
+
+```php
+$result = $nodeHelper->getNodeByUsage($usage, userId: $currentUsername);
+```
+
+> **Important: always send the user id (required for `restricted_access` - licensed media)**
+>
+> Objects with restricted access (`restricted_access`) are only delivered if the repository can check the permissions of the
+> current user. For this, all usage based methods accept an optional `userId` parameter:
+> `getNodeByUsage`, `getSecuredNodeByUsage`, `getRedirectUrl`, `getPreview` and `getPreviewUrl`.
+> If given, the library sends it as `X-Edu-User-Id` header (or url parameter) and includes it in the signature
+> (see [Adding the signing headers](#adding-the-signing-headers)).
+> Without the user id, restricted objects are rejected (e.g. "no permissions" preview, access denied in the rendering service).
+> Use the same username you use for `getTicketForUser`.
 
 You'll get the full node object (see the REST specification) as well as a ready-to-embed HTML snipped (`detailsSnippet`).
 
@@ -215,8 +229,9 @@ $nodeHelper->base->registerSignatureHandler(new MySignatureHandler($nodeHelper->
 You can now add the web component to the DOM using JavaScript and set its inputs. Before doing so, you need to fetch the required data from the repository using this library:
 
 ```
-$result = $nodeHelper->getSecuredNodeByUsage($YOUR_USAGE);
+$result = $nodeHelper->getSecuredNodeByUsage($YOUR_USAGE, userId: $currentUsername);
 ```
+The `userId` is embedded (signed) in the returned `jwt` / `securedNode`. It is required for objects with `restricted_access`, see [section 2](#2-rendering--displaying-a-previously-embedded-object).
 Furthermore, you will need the Rendering Service base url which can be obtained thus:
 ```
 $about = $nodehelper->base->getAbout();
@@ -270,15 +285,21 @@ This endpoint should then verify your user's permissions and call the redirect m
                 $_GET['resourceId'],
                 $_GET['usageId'],
             ),
+            userId: $currentUsername, // required for restricted_access
             rendering2: $useRendering2
         );
         header("Location: $url");
 ```
 This method will create a signed url with a current timestamp which will then give the user temporary access to the given object.
+The `userId` is added to this url as signed `X-Edu-User-Id` parameter. Without it, objects with `restricted_access` cannot be opened or downloaded.
 
 The `urls` section you got returned from `getNodeByUsage` already targets the endpoint url you specified.
 
-For preview images, there is the method `getPreview` which will return the binary data of the image. 
+For preview images, there is the method `getPreview` which will return the binary data of the image (or `getPreviewUrl` for a signed url). Pass the `userId` here as well, otherwise you will receive a "no permissions" placeholder for objects with `restricted_access`:
+
+```php
+$preview = $nodeHelper->getPreview($usage, PreviewSize::SIZE_400_PX, $currentUsername);
+```
 
 ## FAQ
 
@@ -290,6 +311,8 @@ A usage can be created by a registered app. The usage will later allow this app 
 ### Do I need a ticket / authenticated user before fetching an element via the usage information?
 No. The element only needs to have a usage. The usage will allow access for this element for your app.
 edu-sharing will "trust" your application to only fetch elements for usages that you made sure the current user should have access to (e.g., a particular page or course).
+
+However, you still need to send the id of the current user (`userId`) with every usage based request: for objects with `restricted_access`, the repository additionally checks the permissions of this user.
 
 ### Can I create a usage without a ticket / authenticated user?
 No. To create a usage, we first need to make sure that the user who wants to generate it has appropriate permissions for the given element. Thus, we need a ticket to confirm the user state. Also, the user information will be stored on the usage.
@@ -338,6 +361,17 @@ X-Edu-App-Id: <your-app-id>,
 X-Edu-App-Signed: <signed-payload-including-the-timestamp>,
 X-Edu-App-Sig: <signature>,
 X-Edu-App-Ts: <unix-timestamp-in-ms>,
+X-Edu-App-SignedAlg: <signature-algorithm>, # e.g. SHA512withRSA, see _about
+X-Edu-User-Id: <user-id>, # required for restricted_access, see below
+```
+
+The signed payload (`X-Edu-App-Signed`) is `<app-id><sign-string><timestamp>` (the sign string depends on the request, e.g. the usage id).
+
+If you send a user id (required for objects with `restricted_access`), it must also be part of the signed payload, otherwise the repository ignores it / rejects the request:
+
+```
+X-Edu-App-Signed: <app-id><sign-string><timestamp>;user=<user-id>
+X-Edu-User-Id: <user-id>
 ```
 
 The signature must be generated using your private key (where the public key is known to the edu-sharing repository), in PHP, it will be done like
@@ -402,5 +436,7 @@ and adding the following HTTP headers:
 X-Edu-Usage-Node-Id: <usage-node-id>
 X-Edu-Usage-Course-Id: <usage-container-id>
 X-Edu-Usage-Resource-Id: <usage-resource-id>
-X-Edu-User-Id: <user-id> # optional
+X-Edu-User-Id: <user-id> # required for restricted_access, must also be signed (see above)
 ```
+
+The same applies to the preview (`/preview`), the secured node (`/rest/node/v1/nodes/-home-/<node-id>/metadata/secured`) and content/download redirects (headers passed as url parameters).
