@@ -135,7 +135,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
     function getSecuredNode(string $ticket, string $nodeId, string $repoId, string $version): SecuredNode {
         $headers   = $this->getSignatureHeaders($ticket);
         $headers[] = $this->getRESTAuthenticationHeader($ticket);
-        $url = $this->base->baseUrl . '/rest/node/v1/nodes/' . $repoId . '/' . $nodeId . '/metadata/secured?propertyFilter=-all-';
+        $url = $this->base->baseUrl . '/rest/node/v1/nodes/' . rawurlencode($repoId) . '/' . rawurlencode($nodeId) . '/metadata/secured?propertyFilter=-all-';
         if ($version !== '' && $version !== '0' && $version !== '-1') {
             $url .= '&version=' . rawurlencode($version);
         }
@@ -176,7 +176,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      */
     function getSecuredNodeByUsage(Usage $usage, ?string $userId = null): SecuredNode {
         $headers   = $this->getUsageSignatureHeaders($usage, $userId);
-        $url = $this->base->baseUrl . '/rest/node/v1/nodes/-home-/' . $usage->nodeId . '/metadata/secured';
+        $url = $this->base->baseUrl . '/rest/node/v1/nodes/-home-/' . rawurlencode($usage->nodeId) . '/metadata/secured';
         if ($usage->nodeVersion !== null && $usage->nodeVersion !== '' && $usage->nodeVersion !== '0' && $usage->nodeVersion !== '-1') {
             $url .= '?version=' . rawurlencode($usage->nodeVersion);
         }
@@ -239,7 +239,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @return string
      */
     private function getMetadataUrl(string $nodeId, ?string $version = null): string {
-        $url = $this->base->baseUrl . '/rest/node/v1/nodes/-home-/' . $nodeId . '/metadata';
+        $url = $this->base->baseUrl . '/rest/node/v1/nodes/-home-/' . rawurlencode($nodeId) . '/metadata';
         if ($version !== null && $version !== '' && $version !== '0' && $version !== '-1') {
             $url .= '?version=' . rawurlencode($version);
         }
