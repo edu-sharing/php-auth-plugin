@@ -131,6 +131,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @return SecuredNode
      * @throws JsonException
      * @throws NodeDeletedException if the node does not exist (response code 404)
+     * @throws MissingRightsException if the user lacks Read permission on the node (response code 403)
      * @throws Exception
      */
     function getSecuredNode(string $ticket, string $nodeId, string $repoId, string $version): SecuredNode {
@@ -148,6 +149,9 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
         // Checked ahead of decoding, so a 404 is recognized whatever body comes with it
         if ($curl->error === 0 && (int)($curl->info['http_code'] ?? 0) === 404) {
             throw new NodeDeletedException('the given node is already deleted: ' . $nodeId);
+        }
+        if ($curl->error === 0 && (int)($curl->info['http_code'] ?? 0) === 403) {
+            throw new MissingRightsException('the user has no read permission on the node: ' . $nodeId);
         }
         // A failed request has no body to decode, which would report a JSON "Syntax error" instead of the reason
         if ($curl->error !== 0) {
@@ -305,6 +309,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @return array
      * @throws JsonException
      * @throws NodeDeletedException if the node does not exist (response code 404)
+     * @throws MissingRightsException if the user lacks Read permission on the node (response code 403)
      * @throws Exception
      */
     public function getNodeRenderingByTicket(string $ticket, string $nodeId, string $displayMode = DisplayMode::INLINE, ?array $renderingParams = null, ?string $version = null): array {
@@ -324,6 +329,9 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
         ]);
         if ($curl->error === 0 && (int)($curl->info['http_code'] ?? 0) === 404) {
             throw new NodeDeletedException('the given node does not exist: ' . $nodeId);
+        }
+        if ($curl->error === 0 && (int)($curl->info['http_code'] ?? 0) === 403) {
+            throw new MissingRightsException('the user has no read permission on the node: ' . $nodeId);
         }
         if ($curl->error !== 0) {
             throw new Exception('fetching node rendering by ticket failed: ' . ($curl->info['message'] ?? ('curl error ' . $curl->error)));
