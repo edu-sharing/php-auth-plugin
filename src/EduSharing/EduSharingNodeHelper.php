@@ -130,6 +130,7 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
      * @param string $version
      * @return SecuredNode
      * @throws JsonException
+     * @throws NodeDeletedException if the node does not exist (response code 404)
      * @throws Exception
      */
     function getSecuredNode(string $ticket, string $nodeId, string $repoId, string $version): SecuredNode {
@@ -144,8 +145,16 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
             CURLOPT_RETURNTRANSFER => 1,
             CURLOPT_HTTPHEADER     => $headers
         ]);
+        // Checked ahead of decoding, so a 404 is recognized whatever body comes with it
+        if ($curl->error === 0 && (int)($curl->info['http_code'] ?? 0) === 404) {
+            throw new NodeDeletedException('the given node is already deleted: ' . $nodeId);
+        }
+        // A failed request has no body to decode, which would report a JSON "Syntax error" instead of the reason
+        if ($curl->error !== 0) {
+            throw new Exception('fetching secured node failed: ' . ($curl->info['message'] ?? ('curl error ' . $curl->error)));
+        }
         $data = json_decode($curl->content, true, 512, JSON_THROW_ON_ERROR);
-        if ($curl->error === 0 && $curl->info['http_code'] ?? 0 === 200
+        if ((int)($curl->info['http_code'] ?? 0) === 200
             && isset($data['node']) && isset($data['jwt']) && isset($data['signedNode']) && isset($data['signature'])) {
             return new SecuredNode(
                 node: $data['node'],
@@ -279,6 +288,85 @@ class EduSharingNodeHelper extends EduSharingHelperAbstract
         }
         throw new Exception('fetching node by ticket failed '
             . ($curl->info['http_code'] ?? 'unknown') . ': ' . ($data['error'] ?? 'unknown') . ' ' . ($data['message'] ?? 'unknown'));
+    }
+
+    /**
+     * Function getNodeRenderingByTicket
+     *
+     * Calls the rendering API as the user the given ticket belongs to, without any usage involved.
+     * The repository checks that user's own permissions on the node.
+     * The returned node includes the detailsSnippet
+     *
+     * @param string $ticket
+     * @param string $nodeId
+     * @param string $displayMode
+     * @param array|null $renderingParams
+     * @param string|null $version
+     * @return array
+     * @throws JsonException
+     * @throws NodeDeletedException if the node does not exist (response code 404)
+     * @throws Exception
+     */
+    public function getNodeRenderingByTicket(string $ticket, string $nodeId, string $displayMode = DisplayMode::INLINE, ?array $renderingParams = null, ?string $version = null): array {
+        $url = $this->base->baseUrl . '/rest/rendering/v1/details/-home-/' . rawurlencode($nodeId);
+        $url .= '?displayMode=' . rawurlencode($displayMode);
+        if ($version !== null && $version !== '' && $version !== '0' && $version !== '-1') {
+            $url .= '&version=' . rawurlencode($version);
+        }
+        $headers   = $this->getSignatureHeaders($ticket);
+        $headers[] = $this->getRESTAuthenticationHeader($ticket);
+        $curl = $this->base->handleCurlRequest($url, [
+            CURLOPT_FAILONERROR    => false,
+            CURLOPT_POST           => 1,
+            CURLOPT_POSTFIELDS     => json_encode($renderingParams),
+            CURLOPT_RETURNTRANSFER => 1,
+            CURLOPT_HTTPHEADER     => $headers
+        ]);
+        if ($curl->error === 0 && (int)($curl->info['http_code'] ?? 0) === 404) {
+            throw new NodeDeletedException('the given node does not exist: ' . $nodeId);
+        }
+        if ($curl->error !== 0) {
+            throw new Exception('fetching node rendering by ticket failed: ' . ($curl->info['message'] ?? ('curl error ' . $curl->error)));
+        }
+        $data = json_decode($curl->content, true, 512, JSON_THROW_ON_ERROR);
+        if ((int)($curl->info['http_code'] ?? 0) === 200) {
+            return $data;
+        }
+        throw new Exception('fetching node rendering by ticket failed '
+            . ($curl->info['http_code'] ?? 'unknown') . ': ' . ($data['error'] ?? 'unknown') . ' ' . ($data['message'] ?? 'unknown'));
+    }
+
+    /**
+     * Function getPreviewByTicket
+     *
+     * Gets the preview as the user the given ticket belongs to, without any usage involved,
+     * and returns it in $result->content as a binary object
+     *
+     * @param string $ticket
+     * @param string $nodeId
+     * @param string|null $version
+     * @param PreviewSize $size
+     * @return CurlResult
+     */
+    public function getPreviewByTicket(string $ticket, string $nodeId, ?string $version = null, PreviewSize $size = PreviewSize::SIZE_400_PX): CurlResult {
+        $sizeParam = '';
+        if ($size->value > 0) {
+            $sizeParam = "&maxWidth=$size->value&maxHeight=$size->value&crop=true";
+        }
+        $url = $this->base->baseUrl . '/preview?nodeId=' . rawurlencode($nodeId) . $sizeParam;
+        if ($version !== null && $version !== '' && $version !== '0' && $version !== '-1') {
+            $url .= '&version=' . rawurlencode($version);
+        }
+        // The repository's preview filter reads the ticket from this parameter or the session only, never from the
+        // Authorization header. Server-to-server call, so the ticket does not reach the browser.
+        $url .= '&ticket=' . rawurlencode($ticket);
+        $headers   = $this->getSignatureHeaders($ticket);
+        $headers[] = $this->getRESTAuthenticationHeader($ticket);
+        return $this->base->handleCurlRequest($url, [
+            CURLOPT_FAILONERROR    => false,
+            CURLOPT_RETURNTRANSFER => 1,
+            CURLOPT_HTTPHEADER     => $headers
+        ]);
     }
 
     /**
